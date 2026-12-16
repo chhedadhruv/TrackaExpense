@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 #
-# Publishes an over-the-air update (EAS Update) for Android, set up like the local release build.
+# Publishes an over-the-air update (EAS Update) for one platform, Android by default, set up like
+# the local release build.
 #
 #   bash scripts/ota-release.sh preview "what changed"
 #   bash scripts/ota-release.sh production "what changed" --runtime <hash> --confirm-production
+#   bash scripts/ota-release.sh production "what changed" --platform ios --runtime <hash> --confirm-production
+#
+# Each platform has its own runtime version (fingerprint), so --runtime must be the one of the
+# store build of the platform being published (for iOS, the value the App Store build reports).
 #
 # It is run with bash on purpose and has no entry in package.json: the `scripts` section of
 # package.json is part of the Expo fingerprint, so adding or changing an entry there changes the
@@ -35,7 +40,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 usage() {
-  echo "usage: bash scripts/ota-release.sh <preview|production> \"<message>\" [--runtime <hash>] [--confirm-production]"
+  echo "usage: bash scripts/ota-release.sh <preview|production> \"<message>\" [--platform android|ios] [--runtime <hash>] [--confirm-production]"
   exit 1
 }
 
@@ -45,8 +50,10 @@ if [ -z "$CHANNEL" ] || [ -z "$MESSAGE" ]; then usage; fi
 shift 2
 EXPECTED_RUNTIME=""
 CONFIRMED="no"
+PLATFORM="android"
 while [ $# -gt 0 ]; do
   case "$1" in
+    --platform) PLATFORM="${2:-}"; shift 2 ;;
     --runtime) EXPECTED_RUNTIME="${2:-}"; shift 2 ;;
     --confirm-production) CONFIRMED="yes"; shift ;;
     *) usage ;;
@@ -55,6 +62,10 @@ done
 case "$CHANNEL" in
   preview|production) ;;
   *) echo "the channel must be preview or production"; exit 1 ;;
+esac
+case "$PLATFORM" in
+  android|ios) ;;
+  *) echo "the platform must be android or ios"; exit 1 ;;
 esac
 
 DIST="dist"
@@ -102,10 +113,10 @@ if [ "$CHANNEL" = "production" ]; then
     exit 1
   fi
 fi
-echo "  branch $BRANCH, commit $COMMIT, channel $CHANNEL"
+echo "  branch $BRANCH, commit $COMMIT, channel $CHANNEL, platform $PLATFORM"
 
 echo "step 2: computing the fingerprint (the runtime version of this commit)"
-RUNTIME="$(yarn -s expo-updates fingerprint:generate --platform android 2>/dev/null |
+RUNTIME="$(yarn -s expo-updates fingerprint:generate --platform "$PLATFORM" 2>/dev/null |
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).hash)}catch(e){}})')"
 if [ -z "$RUNTIME" ]; then echo "could not compute the fingerprint"; exit 1; fi
 echo "  runtime version: $RUNTIME"
@@ -141,10 +152,10 @@ mv .env "$ENV_BACKUP"
 
 echo "step 4: exporting the bundle (Metro cache cleared)"
 rm -rf "$DIST"
-yarn -s expo export --clear --output-dir "$DIST" --dump-sourcemap --dump-assetmap --platform android ||
+yarn -s expo export --clear --output-dir "$DIST" --dump-sourcemap --dump-assetmap --platform "$PLATFORM" ||
   { echo "export failed"; exit 1; }
-BUNDLE="$(ls "$DIST"/_expo/static/js/android/*.hbc 2>/dev/null | head -1)"
-if [ -z "$BUNDLE" ]; then echo "no Android bundle in $DIST"; exit 1; fi
+BUNDLE="$(ls "$DIST"/_expo/static/js/"$PLATFORM"/*.hbc 2>/dev/null | head -1)"
+if [ -z "$BUNDLE" ]; then echo "no $PLATFORM bundle in $DIST"; exit 1; fi
 echo "  bundle: $BUNDLE ($(wc -c < "$BUNDLE" | tr -d ' ') bytes)"
 if [ -n "$NSU" ]; then
   if grep -a -q -F "$NSU" "$BUNDLE"; then
@@ -155,7 +166,7 @@ if [ -n "$NSU" ]; then
 fi
 
 echo "step 5: publishing to the $CHANNEL channel"
-eas update --channel "$CHANNEL" --environment "$CHANNEL" --platform android \
+eas update --channel "$CHANNEL" --environment "$CHANNEL" --platform "$PLATFORM" \
   --skip-bundler --input-dir "$DIST" --message "$MESSAGE" --non-interactive
 rc=$?
 if [ $rc -ne 0 ]; then
