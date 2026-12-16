@@ -13,7 +13,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.dhruvchheda.trackaexpense",
-      "buildNumber": "26121616",
+      "buildNumber": "26121617",
       "supportsTablet": false,
       "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {
@@ -28,7 +28,7 @@
     },
     "android": {
       "package": "com.trackaexpense",
-      "versionCode": 26121616,
+      "versionCode": 26121617,
       "googleServicesFile": "./google-services.json",
       "softwareKeyboardLayoutMode": "resize",
       "allowBackup": false,
