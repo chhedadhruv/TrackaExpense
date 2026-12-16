@@ -89,6 +89,10 @@ import {
   transactionMoneyFields,
 } from '../../src/utils/amounts';
 import {tryToMinor} from '../../src/utils/money';
+import {
+  isPercentageSplit,
+  percentageInputText,
+} from '../../src/utils/splitMath';
 import {lookupUsersByEmail} from '../../src/services/UserLookup';
 import {snackbar} from '../../src/utils/snackbarStore';
 import {ModalSnackbar} from '../../src/components/Snackbar';
@@ -254,11 +258,13 @@ const CreateSplitScreen = ({group, split}: CreateSplitScreenProps) => {
       );
       setPaidBy(paidByMember ?? null);
 
-      const resolvedSplitType: SplitType =
-        split.splitType ||
-        (split.splitUsers.some(user => user.percentage)
-          ? 'percentage'
-          : 'equal');
+      const resolvedSplitType: SplitType = isPercentageSplit(split)
+        ? 'percentage'
+        : 'equal';
+      // The type buttons and the percentage inputs read `splitType`, so it has to follow the stored
+      // split; without it an edited percentage split opens on "Equal Split" with its percentages
+      // hidden while the save still checks them.
+      setSplitType(resolvedSplitType);
       setIsSplitByPercentage(resolvedSplitType === 'percentage');
 
       const initialSelectedUsers: Record<string, boolean> = {};
@@ -268,9 +274,10 @@ const CreateSplitScreen = ({group, split}: CreateSplitScreenProps) => {
           user => user.email === member.email,
         );
         initialSelectedUsers[member.email] = true;
-        initialSelectedPercentages[member.email] = splitUser?.percentage
-          ? splitUser.percentage.toString()
-          : (100 / groupMembers.length).toFixed(2);
+        initialSelectedPercentages[member.email] = percentageInputText(
+          splitUser?.percentage,
+          groupMembers.length,
+        );
       });
       setSelectedUsers(initialSelectedUsers);
       setSelectedPercentages(initialSelectedPercentages);

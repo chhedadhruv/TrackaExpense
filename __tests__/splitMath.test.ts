@@ -1,13 +1,55 @@
 import {describe, expect, it} from '@jest/globals';
 import {sumMinor} from '../src/utils/money';
 import {
+  isPercentageSplit,
   isSettlementEntry,
+  percentageInputText,
   shareOfMinor,
   sharesMinor,
   totalSpentMajor,
 } from '../src/utils/splitMath';
 
 const users = (...emails: string[]) => emails.map(email => ({email}));
+
+describe('percentageInputText', () => {
+  it('keeps a stored 0 instead of resetting it to the equal share', () => {
+    expect(percentageInputText(0, 2)).toBe('0');
+  });
+
+  it('keeps stored values as they are', () => {
+    expect(percentageInputText(100, 2)).toBe('100');
+    expect(percentageInputText(33.33, 3)).toBe('33.33');
+  });
+
+  it('falls back to the equal share only when nothing is stored', () => {
+    expect(percentageInputText(undefined, 2)).toBe('50.00');
+    expect(percentageInputText(null, 3)).toBe('33.33');
+  });
+
+  it('a 100/0 split loads as 100 and 0, which adds up to 100', () => {
+    const loaded = [100, 0].map(value => percentageInputText(value, 2));
+    expect(loaded.reduce((sum, text) => sum + parseFloat(text), 0)).toBe(100);
+  });
+});
+
+describe('isPercentageSplit', () => {
+  it('trusts an explicit split type', () => {
+    expect(isPercentageSplit({splitType: 'percentage'})).toBe(true);
+    expect(
+      isPercentageSplit({splitType: 'equal', splitUsers: [{percentage: 5}]}),
+    ).toBe(false);
+  });
+
+  it('infers a percentage split from old data, including a 0 share', () => {
+    expect(
+      isPercentageSplit({splitUsers: [{percentage: 100}, {percentage: 0}]}),
+    ).toBe(true);
+    expect(isPercentageSplit({splitUsers: [{percentage: 0}]})).toBe(true);
+    expect(isPercentageSplit({splitUsers: [{email: 'a'}, {email: 'b'}]})).toBe(
+      false,
+    );
+  });
+});
 
 describe('sharesMinor, equal split', () => {
   it('splits evenly when it divides exactly', () => {

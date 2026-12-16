@@ -47,6 +47,32 @@ export const sharesMinor = (
   return allocateMinor(total, weights);
 };
 
+/**
+ * A stored split is a percentage split when it says so, or (old splits without `splitType`) when
+ * any participant carries a percentage. A saved 0 still counts as a percentage, so a 100/0 split
+ * stays a percentage split.
+ */
+export const isPercentageSplit = (split: {
+  splitType?: string | null;
+  splitUsers?: readonly SplitParticipant[] | null;
+}): boolean =>
+  split.splitType
+    ? split.splitType === 'percentage'
+    : (split.splitUsers ?? []).some(user => user.percentage != null);
+
+/**
+ * The percentage field text for one member when a split is opened for editing. A stored 0 is kept
+ * as "0" (it is a real value, not a missing one); only a member with no stored percentage gets the
+ * equal share.
+ */
+export const percentageInputText = (
+  stored: number | null | undefined,
+  memberCount: number,
+): string =>
+  stored != null && Number.isFinite(stored)
+    ? String(stored)
+    : (100 / Math.max(1, memberCount)).toFixed(2);
+
 /** One participant's share (by email, case-insensitive) or null if they are not in the split. */
 export const shareOfMinor = (
   split: SplitLike,
