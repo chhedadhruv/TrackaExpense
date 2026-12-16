@@ -82,17 +82,11 @@ const StatisticScreen = () => {
   const {currency, formatAmount} = useCurrency();
   const code = currency.code;
 
-  // The newest transactions from the shared cache (the same set Home and the Transactions list
-  // show), which live listeners keep current; this screen reads nothing from Firestore itself.
+  // Every transaction from the shared cache (the same set the Transactions list shows), which live
+  // listeners keep current; this screen reads nothing from Firestore itself. It is not capped, so
+  // the totals and charts count all of a person's entries.
   const {data, loading, error, retry} = useTransactions();
-  const allTransactions = useMemo(
-    () =>
-      (data ?? NO_TRANSACTIONS).slice(
-        0,
-        getConfig().max_transactions_displayed,
-      ),
-    [data],
-  );
+  const allTransactions = data ?? NO_TRANSACTIONS;
   const cardList = useCards().data;
   const cardNames = useMemo(() => {
     const names: Record<string, string> = {};
