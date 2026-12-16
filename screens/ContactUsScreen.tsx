@@ -26,6 +26,9 @@ import {useTheme} from '../src/theme';
 import {FormError} from '../src/components/form/FormParts';
 import type {AppIcon} from '../src/types/icons';
 import {snackbar} from '../src/utils/snackbarStore';
+import {isOnline} from '../src/services/ConnectivityService';
+import {reportError} from '../src/services/ErrorReporter';
+import {settleWrite} from '../src/utils/offlineWrite';
 
 // Accent colours of the quick-contact icons. Each circle is the accent at a low alpha, so one
 // accent reads on both the light and the dark card.
@@ -71,7 +74,8 @@ const ContactUsScreen = () => {
   const {colors} = useTheme();
   const [feedbackText, setFeedbackText] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('feedback');
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] =
+    useState<ReturnType<typeof getAuth>['currentUser']>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -80,6 +84,10 @@ const ContactUsScreen = () => {
 
   const submitMessage = async () => {
     setErrorMessage(null);
+    if (!user) {
+      setErrorMessage('Please sign in again to send a message.');
+      return;
+    }
     if (!feedbackText.trim()) {
       setErrorMessage('Please provide your message before submitting');
       return;
@@ -91,19 +99,30 @@ const ContactUsScreen = () => {
       return;
     }
     try {
-      await addDoc(collection(getFirestore(), 'contact_messages'), {
-        userId: user.uid,
-        name: user.displayName || user.email,
-        email: user.email,
-        category: selectedCategory,
-        messageText: feedbackText.trim(),
-        createdAt: Timestamp.fromDate(new Date()),
-        status: 'pending',
-      });
+      // Online it waits for the server, so a rejection shows here. Offline the write is kept on
+      // the phone and sent later; the person is told so instead of being told it was sent.
+      const {queued} = await settleWrite(
+        addDoc(collection(getFirestore(), 'contact_messages'), {
+          userId: user.uid,
+          name: user.displayName || user.email,
+          email: user.email,
+          category: selectedCategory,
+          messageText: feedbackText.trim(),
+          createdAt: Timestamp.fromDate(new Date()),
+          status: 'pending',
+        }),
+        isOnline(),
+        reportError,
+      );
       setFeedbackText('');
-      snackbar.success("Message sent. We'll get back to you soon.");
+      snackbar.success(
+        queued
+          ? 'Message saved on this phone. It will be sent when you are back online.'
+          : "Message sent. We'll reply to your account email.",
+      );
       router.back();
-    } catch (_) {
+    } catch (error) {
+      reportError(error as Error);
       setErrorMessage(
         'Failed to send message. Please check your connection and try again.',
       );
@@ -279,6 +298,11 @@ const ContactUsScreen = () => {
                 {feedbackText.length}/1000 characters
               </Text>
             </View>
+            {user?.email ? (
+              <Text className="mb-4 font-sans text-sm text-text-secondary">
+                We will reply to {user.email}
+              </Text>
+            ) : null}
             <FormButton
               buttonTitle="Send Message"
               onPress={handleSubmitMessage}

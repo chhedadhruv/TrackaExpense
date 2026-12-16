@@ -10,7 +10,11 @@ import {
 import * as logger from 'firebase-functions/logger';
 import {setGlobalOptions} from 'firebase-functions/v2';
 import {defineSecret} from 'firebase-functions/params';
-import {onDocumentWritten} from 'firebase-functions/v2/firestore';
+import {
+  onDocumentCreated,
+  onDocumentWritten,
+} from 'firebase-functions/v2/firestore';
+import {queueContactMail} from './contactMail';
 import {HttpsError, onCall} from 'firebase-functions/v2/https';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {runRecurring} from './recurringJob';
@@ -386,6 +390,36 @@ export const budgetAlertsOnTransaction = onDocumentWritten(
         uid: event.params.uid,
         error: String(error),
       });
+    }
+  },
+);
+
+/**
+ * Emails every new "Contact Us" message to the owner through the Trigger Email extension (the
+ * `mail` collection). Old app versions write the same document, so they are covered too. See
+ * contactMail.ts.
+ */
+export const contactMessageToEmail = onDocumentCreated(
+  'contact_messages/{messageId}',
+  async event => {
+    const snapshot = event.data;
+    if (!snapshot) {
+      return;
+    }
+    try {
+      const result = await queueContactMail(
+        db,
+        snapshot.ref.path,
+        snapshot.data() as Fields,
+        event.id,
+      );
+      logger.info('Contact message handled', {result});
+    } catch (error) {
+      logger.error('Contact message email failed', {
+        messageId: event.params.messageId,
+        error: String(error),
+      });
+      throw error;
     }
   },
 );
