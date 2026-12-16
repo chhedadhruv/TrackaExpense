@@ -121,17 +121,12 @@ const TransactionScreen = () => {
   const [startDatePickerVisible, setStartDatePickerVisible] = useState(false);
   const [endDatePickerVisible, setEndDatePickerVisible] = useState(false);
 
-  // The newest transactions from the shared cache, which live listeners keep current: a delete or
-  // edit made on the detail screen is here when you come back, with no reload.
+  // Every transaction from the shared cache, which live listeners keep current: a delete or edit
+  // made on the detail screen is here when you come back, with no reload. The list is not capped:
+  // the period, search, tag and card filters apply to everything, so older entries (income that
+  // is months old, for example) are never cut off before a filter can show them.
   const {data, loading, error, retry} = useTransactions();
-  const transactions = useMemo(
-    () =>
-      (data ?? NO_TRANSACTIONS).slice(
-        0,
-        getConfig().max_transactions_displayed,
-      ),
-    [data],
-  );
+  const transactions = data ?? NO_TRANSACTIONS;
 
   // Tags on the loaded transactions, most used first, so the tag filter only offers tags that
   // would return rows.
@@ -177,10 +172,9 @@ const TransactionScreen = () => {
     ],
   );
 
-  // The export covers everything the current period, search and tag filters match, not just the
-  // newest rows the list shows (the list is capped by `max_transactions_displayed`).
+  // The export covers everything the current period, search, tag and card filters match.
   const downloadCSV = async () => {
-    const toExport = filterTransactions(data ?? NO_TRANSACTIONS, {
+    const toExport = filterTransactions(transactions, {
       period: filter,
       customStart: customStartDate,
       customEnd: customEndDate,

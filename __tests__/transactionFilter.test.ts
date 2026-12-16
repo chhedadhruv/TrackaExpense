@@ -34,6 +34,27 @@ const NONE: FilterCriteria = {
 const titles = (list: FilterableTransaction[]): string[] =>
   list.map(t => t.title);
 
+describe('filterTransactions with a long history', () => {
+  // Regression: the list used to keep only the newest 50 entries before filtering, so income
+  // older than that was missing even with the "All" period.
+  const history = [
+    ...Array.from({length: 80}, (_, i) => tx(`expense ${i}`, daysAgo(i))),
+    tx('old salary', daysAgo(120), {category: 'Salary'}),
+  ];
+
+  it('keeps entries past the 50th newest in the all period', () => {
+    const result = filterTransactions(history, NONE);
+    expect(result).toHaveLength(81);
+    expect(titles(result)).toContain('old salary');
+  });
+
+  it('finds an old entry by search text', () => {
+    expect(
+      titles(filterTransactions(history, {...NONE, query: 'salary'})),
+    ).toEqual(['old salary']);
+  });
+});
+
 describe('filterTransactions with no filters', () => {
   it('returns every transaction in the original order', () => {
     const list = [
