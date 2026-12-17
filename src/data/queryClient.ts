@@ -1,7 +1,7 @@
 import {QueryClient} from '@tanstack/react-query';
 import {createSyncStoragePersister} from '@tanstack/query-sync-storage-persister';
 import type {PersistQueryClientProviderProps} from '@tanstack/react-query-persist-client';
-import {createMMKV, deleteMMKV} from 'react-native-mmkv';
+import {createMMKV} from 'react-native-mmkv';
 import {decodeTimestamps, encodeTimestamps} from './timestampCodec';
 
 /**
@@ -49,9 +49,10 @@ for (const kind of PERSISTED_KINDS) {
 
 const STORAGE_ID = 'query-cache';
 
-// `let`: sign-out deletes the files and opens a fresh instance. The persister below reads this
-// binding on every call, so it always talks to the current one.
-let storage = createMMKV({id: STORAGE_ID});
+// One instance for the life of the app. It is never deleted or replaced: deleting an MMKV storage
+// frees the native object, and any JavaScript reference still pointing at it then crashes the app
+// inside MMKV's lock (the `mmkv::ThreadLock::lock` crash seen in Sentry on iOS).
+const storage = createMMKV({id: STORAGE_ID});
 
 const persister = createSyncStoragePersister({
   storage: {
@@ -83,13 +84,17 @@ export const persistOptions: PersistQueryClientProviderProps['persistOptions'] =
   };
 
 /**
- * Drops everything cached, in memory and on disk. Called on sign-out. The MMKV files are deleted
- * and a fresh instance opened: `clearAll` and `trim` only reset MMKV's own bookkeeping and leave
- * the old text (email, transactions) physically in the file.
+ * Drops everything cached, in memory and on disk. Called whenever nobody is signed in. When the
+ * file holds something it is emptied in place (`clearAll`) and shrunk to its minimum size
+ * (`trim`), which discards the old text beyond the first page. When it is already empty, as on
+ * a first launch, the storage is not touched at all.
  */
 export const clearCachedData = (): void => {
+  const hadData = storage.getAllKeys().length > 0;
   queryClient.clear();
   persister.removeClient();
-  deleteMMKV(STORAGE_ID);
-  storage = createMMKV({id: STORAGE_ID});
+  if (hadData) {
+    storage.clearAll();
+    storage.trim();
+  }
 };
