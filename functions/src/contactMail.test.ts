@@ -48,6 +48,61 @@ describe('buildContactMail', () => {
     assert.equal('replyTo' in mail, false);
   });
 
+  it('replies to the address the person gave, and shows it', () => {
+    const mail = buildContactMail({
+      ...message,
+      replyEmail: 'sam.real@example.org',
+    });
+    assert.ok(mail);
+    assert.equal(mail.replyTo, 'sam.real@example.org');
+    assert.match(mail.message.text, /Reply to: sam\.real@example\.org/);
+    assert.match(mail.message.text, /Email: sam@example\.com/);
+  });
+
+  it('ignores a reply address that is invalid or a relay address', () => {
+    const invalid = buildContactMail({...message, replyEmail: 'nope'});
+    assert.ok(invalid);
+    assert.equal(invalid.replyTo, 'sam@example.com');
+    assert.ok(!invalid.message.text.includes('Reply to:'));
+
+    const relay = buildContactMail({
+      ...message,
+      replyEmail: 'x1@privaterelay.appleid.com',
+    });
+    assert.ok(relay);
+    assert.equal(relay.replyTo, 'sam@example.com');
+  });
+
+  it('warns the owner when the only address is an Apple relay address', () => {
+    const mail = buildContactMail({
+      ...message,
+      email: 'abc@privaterelay.appleid.com',
+    });
+    assert.ok(mail);
+    assert.equal(mail.replyTo, 'abc@privaterelay.appleid.com');
+    assert.match(mail.message.text, /Apple private relay address/);
+  });
+
+  it('does not warn when a real address was given as well', () => {
+    const mail = buildContactMail({
+      ...message,
+      email: 'abc@privaterelay.appleid.com',
+      replyEmail: 'sam.real@example.org',
+    });
+    assert.ok(mail);
+    assert.equal(mail.replyTo, 'sam.real@example.org');
+    assert.ok(!mail.message.text.includes('Apple private relay address'));
+  });
+
+  it('escapes the reply address in the HTML part', () => {
+    const mail = buildContactMail({
+      ...message,
+      replyEmail: 'a&b@example.com',
+    });
+    assert.ok(mail);
+    assert.match(mail.message.html, /Reply to: a&amp;b@example\.com/);
+  });
+
   it('returns null without message text', () => {
     assert.equal(buildContactMail({...message, messageText: '   '}), null);
     assert.equal(buildContactMail({...message, messageText: 5}), null);

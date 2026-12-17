@@ -29,6 +29,12 @@ import {snackbar} from '../src/utils/snackbarStore';
 import {isOnline} from '../src/services/ConnectivityService';
 import {reportError} from '../src/services/ErrorReporter';
 import {settleWrite} from '../src/utils/offlineWrite';
+import {
+  MAX_EMAIL_LENGTH,
+  checkReplyEmail,
+  relayNotice,
+  replyTarget,
+} from '../src/utils/contactReply';
 
 // Accent colours of the quick-contact icons. Each circle is the accent at a low alpha, so one
 // accent reads on both the light and the dark card.
@@ -73,6 +79,7 @@ const ContactUsScreen = () => {
   const router = useRouter();
   const {colors} = useTheme();
   const [feedbackText, setFeedbackText] = useState('');
+  const [replyEmailText, setReplyEmailText] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('feedback');
   const [user, setUser] =
     useState<ReturnType<typeof getAuth>['currentUser']>(null);
@@ -98,6 +105,11 @@ const ContactUsScreen = () => {
       );
       return;
     }
+    const replyCheck = checkReplyEmail(replyEmailText, user.email);
+    if (!replyCheck.ok) {
+      setErrorMessage(replyCheck.message);
+      return;
+    }
     try {
       // Online it waits for the server, so a rejection shows here. Offline the write is kept on
       // the phone and sent later; the person is told so instead of being told it was sent.
@@ -106,6 +118,8 @@ const ContactUsScreen = () => {
           userId: user.uid,
           name: user.displayName || user.email,
           email: user.email,
+          // Only when the person gave another address, so old and new messages look alike.
+          ...(replyCheck.replyEmail ? {replyEmail: replyCheck.replyEmail} : {}),
           category: selectedCategory,
           messageText: feedbackText.trim(),
           createdAt: Timestamp.fromDate(new Date()),
@@ -115,9 +129,12 @@ const ContactUsScreen = () => {
         reportError,
       );
       setFeedbackText('');
+      setReplyEmailText('');
       snackbar.success(
         queued
           ? 'Message saved on this phone. It will be sent when you are back online.'
+          : replyCheck.replyEmail
+          ? `Message sent. We'll reply to ${replyCheck.replyEmail}.`
           : "Message sent. We'll reply to your account email.",
       );
       router.back();
@@ -144,6 +161,13 @@ const ContactUsScreen = () => {
   const getCategoryInfo = (categoryId: string): ContactCategory =>
     CONTACT_CATEGORIES.find(cat => cat.id === categoryId) ||
     CONTACT_CATEGORIES[0];
+
+  // Where replies will go: the address typed (once it is valid), else the account email.
+  const liveReplyCheck = checkReplyEmail(replyEmailText, user?.email);
+  const replyTo = replyTarget(
+    user?.email,
+    liveReplyCheck.ok ? liveReplyCheck.replyEmail : null,
+  );
 
   return (
     <View className="flex-1 bg-background">
@@ -298,9 +322,39 @@ const ContactUsScreen = () => {
                 {feedbackText.length}/1000 characters
               </Text>
             </View>
-            {user?.email ? (
+            <View className="mb-[25px]">
+              <Text className="mb-3 font-sans-bold text-base font-semibold text-text-strong">
+                Reply to a different email (optional)
+              </Text>
+              <TextInput
+                value={replyEmailText}
+                onChangeText={text => {
+                  setReplyEmailText(text);
+                  if (errorMessage) {
+                    setErrorMessage(null);
+                  }
+                }}
+                placeholder="you@example.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
+                className="rounded-2xl border-2 border-border bg-surface-muted p-4 font-sans text-base text-text-strong"
+                placeholderTextColor={colors.textPlaceholder}
+                selectionColor={colors.primary}
+                maxLength={MAX_EMAIL_LENGTH}
+                accessibilityLabel="Reply to a different email, optional"
+              />
+              {relayNotice(user?.email) ? (
+                <Text className="mt-2 font-sans text-sm text-text-secondary">
+                  {relayNotice(user?.email)}
+                </Text>
+              ) : null}
+            </View>
+            {replyTo ? (
               <Text className="mb-4 font-sans text-sm text-text-secondary">
-                We will reply to {user.email}
+                We will reply to {replyTo}
               </Text>
             ) : null}
             <FormButton

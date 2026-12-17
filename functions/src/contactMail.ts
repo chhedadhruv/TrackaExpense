@@ -42,14 +42,23 @@ export const escapeHtml = (value: string): string =>
 const looksLikeEmail = (value: string): boolean =>
   /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(value);
 
+/**
+ * An Apple "Hide My Email" address. Apple forwards mail to it only from senders registered with
+ * Apple, so a reply sent from this project can bounce. Mirrors src/utils/contactReply.ts.
+ */
+export const isPrivateRelayEmail = (value: string): boolean =>
+  value.trim().toLowerCase().endsWith('@privaterelay.appleid.com');
+
 /** The category as a readable label; anything unknown is shown as general feedback. */
 export const categoryLabel = (category: unknown): string =>
   CATEGORY_LABELS[asText(category)] ?? CATEGORY_LABELS.feedback;
 
 /**
  * The email for one message, or null when there is no message text to send. The sender's text is
- * escaped for the HTML part, and `replyTo` is only set when the stored address looks valid, so a
- * reply goes straight to the person. Apple private relay addresses work for replies.
+ * escaped for the HTML part. `replyTo` is the address the person gave in `replyEmail` when it looks
+ * valid and is not a relay address, else the account `email` when that looks valid, so a reply goes
+ * straight to the person. When the only address is an Apple relay address the email says so, since
+ * a reply to it can bounce.
  */
 export const buildContactMail = (
   data: Fields,
@@ -62,12 +71,22 @@ export const buildContactMail = (
   const label = categoryLabel(data.category);
   const name = asText(data.name).slice(0, 200);
   const email = asText(data.email).slice(0, 320);
+  const given = asText(data.replyEmail).slice(0, 320);
+  const replyEmail =
+    looksLikeEmail(given) && !isPrivateRelayEmail(given) ? given : '';
   const uid = asText(data.userId).slice(0, 128);
+  const replyTo = replyEmail || (looksLikeEmail(email) ? email : '');
 
   const lines = [
     `Category: ${label}`,
     `From: ${name || email || 'unknown'}`,
     `Email: ${email || 'none'}`,
+    ...(replyEmail ? [`Reply to: ${replyEmail}`] : []),
+    ...(!replyEmail && isPrivateRelayEmail(email)
+      ? [
+          'Note: Apple private relay address and no other email given, so a reply may bounce.',
+        ]
+      : []),
     `User id: ${uid || 'none'}`,
   ];
   const text = `${lines.join('\n')}\n\n${body}\n`;
@@ -77,7 +96,7 @@ export const buildContactMail = (
 
   return {
     to: recipient,
-    ...(looksLikeEmail(email) ? {replyTo: email} : {}),
+    ...(replyTo ? {replyTo} : {}),
     message: {
       subject: `TrackaExpense: ${label}`,
       text,
